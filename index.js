@@ -1,17 +1,12 @@
 const express = require("express");
 const jwt = require("jsonwebtoken");
 const {authMiddleware} = require("./middlewares/authMiddleware");
-const {userModel, organizationModel} = require("./models");
+const {userModel, organizationModel, boardModel, issueModel} = require("./models");
 
 const app = express();
 
 app.use(express.json());
 
-const BOARDS = [];
-const ISSUES = [];
-
-const BOARD_ID = 1;
-const ISSUE_ID = 1;
 
 //CREATE
 app.post("/signup", async (req,res) => {
@@ -88,7 +83,7 @@ app.post("/add-member-to-organization",authMiddleware , async (req,res) => {
 
     if(!organization){
         return res.status(411).json({
-            message : "No such organisation"
+            message : "No such organization"
         })
     }
     // console.log(organization);
@@ -122,12 +117,87 @@ app.post("/add-member-to-organization",authMiddleware , async (req,res) => {
     })
 })
 
-app.post("/board", (req,res) => {
-    
+app.post("/board", authMiddleware, async (req,res) => {
+    const userId = req.userId;
+    const title = req.body.title;
+    const description = req.body.description;
+    const organizationId = req.body.organizationId;
+
+    const organization = await organizationModel.findOne({
+        _id : organizationId
+    })
+
+    if(!organization){
+        return res.status(404).json({
+            message : "There's no such organization"
+        })
+    }
+
+    const isAdmin = userId == organization.admin.toString();
+    const isMember = organization.members.find(member => member == userId);
+    if(!isAdmin && ! isMember){
+        return res.status(404).json({
+            message : "You are not authorised to do this"
+        })
+    }
+
+    const newBoard  = await boardModel.create({
+        title : title,
+        description : description,
+        organizationId : organizationId
+    })
+
+    res.json({
+        id : newBoard._id,
+        message : "New Board created"
+    })
 })
 
-app.post("/issue", (req,res) => {
-    
+app.post("/issue", authMiddleware, async (req,res) => {
+    const userId = req.userId;
+    const title = req.body.title;
+    const description = req.body.description;
+    const boardId = req.body.boardId;
+
+    const board = await boardModel.findOne({
+        _id : boardId
+    })
+
+    if(!board){
+        return res.status(404).json({
+            message : "No such board exists"
+        })
+    }
+
+    const organization = await organizationModel.findOne({
+        _id : board.organizationId.toString()
+    })
+
+    if(!organization){
+        return res.status(404).json({
+            message : "There's no such organization"
+        })
+    }
+
+    const isAdmin = userId == organization.admin.toString();
+    const isMember = organization.members.find(member => member == userId);
+
+    if(!isAdmin && !isMember){
+        return res.status(404).json({
+            message : "You are not authorised to do this"
+        })
+    }
+
+    const newIssue = await issueModel.create({
+        title : title,
+        description : description,
+        boardId : boardId
+    })
+
+    res.json({
+        id : newIssue._id,
+        message : "New issue created"
+    })
 })
 
 //READ
@@ -137,6 +207,15 @@ app.get("/boards", (req,res) => {
 
 app.get("/issues", (req,res) => {
     
+})
+
+app.get("/members", (req, res) => {
+
+})
+
+//UPDATE
+app.put("/issues", (req, res) => {
+
 })
 
 //DELETE
@@ -151,7 +230,7 @@ app.delete("/members", authMiddleware, async (req,res) => {
 
     if(!organization){
         return res.status(411).json({
-            message : "No such organisation"
+            message : "No such organization"
         })
     }
     if(userId != organization.admin.toString()){        
